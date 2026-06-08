@@ -232,9 +232,6 @@
         .total-box td { padding: 8px 12px; font-size: 13px; }
         .grand-total { background: var(--primary-dark) !important; color: white !important; font-weight: 700; }
 
-        .footer { margin-top: 40px; font-size: 13px; }
-        .signature { margin-top: 30px; }
-
         @page { size: A4 portrait; margin: 15mm 12mm; }
         @media print {
             body, html { background: #ffffff !important; margin: 0 !important; padding: 0 !important; height: auto !important; }
@@ -321,7 +318,7 @@
                 <div>
                     <label>Assigned Permission</label>
                     <select id="newStaffRole">
-                        <option value="Standard Staff">Standard Staff (Unlocked Pricing Mode)</option>
+                        <option value="Standard Staff">Standard Staff (Locked Pricing Mode)</option>
                         <option value="Senior Executive">Senior Executive (Full Modifications)</option>
                     </select>
                 </div>
@@ -542,10 +539,10 @@
                         </tr>
                     </table>
 
-                    <div class="footer">
+                    <div class="footer" style="margin-top: 40px; font-size: 13px;">
                         We hope our metrics meet validation. Looking forward to transaction confirmation processing.<br>
                         
-                        <div class="signature">
+                        <div class="signature" style="margin-top: 30px;">
                             Best Regards,<br><br>
                             <strong>For Janak Positioning & Surveying Systems Pvt. Ltd.</strong><br><br><br>
                             <span id="showSenderName" style="font-weight: 600; text-decoration: underline;">[Authorized Signatory]</span><br>
@@ -559,7 +556,6 @@
 </div>
 
 <script>
-// Points directly to your deployment Web App endpoint URL mapping
 const APPS_SCRIPT_API_URL = "https://script.google.com/macros/s/AKfycbz00gkUjh6XhoxL_Sri40mUUPSHnb2X5IcQ8khWLHM/exec";
 
 let currentActiveSession = { user: "Default User", role: "Staff", status: "Active" };
@@ -567,10 +563,23 @@ let selectedGateRole = "";
 let selectedPasswordTargetIndex = null;
 let revealedPasswords = {}; 
 
-let staffDirectoryDb = [
+// Default initial database fallback template array
+const initialDefaultStaffDb = [
     { name: "Amit Sharma", username: "amit1", pass: "1245", role: "Standard Staff", status: "Active" },
     { name: "Priya Nair", username: "priya2", pass: "4321", role: "Senior Executive", status: "Active" }
 ];
+
+// LOAD & PARSE PERSISTED MEMORY FROM LOCALSTORAGE IMMEDIATELY
+let staffDirectoryDb = JSON.parse(localStorage.getItem("janak_staff_db"));
+if (!staffDirectoryDb || staffDirectoryDb.length === 0) {
+    staffDirectoryDb = initialDefaultStaffDb;
+    localStorage.setItem("janak_staff_db", JSON.stringify(staffDirectoryDb));
+}
+
+// Global utility save state controller pipeline
+function saveStateToLocalStorage() {
+    localStorage.setItem("janak_staff_db", JSON.stringify(staffDirectoryDb));
+}
 
 function toggleInputPasswordEye(inputId, btnElement) {
     let inputField = document.getElementById(inputId);
@@ -649,19 +658,37 @@ function initializeWorkspaceSession() {
 
     if(currentActiveSession.role === 'Admin') {
         document.getElementById("adminPanelBlock").classList.remove("hidden");
+        setFormInputsRestriction(false);
+    } else if (currentActiveSession.role === 'Standard Staff') {
+        document.getElementById("adminPanelBlock").classList.add("hidden");
+        setFormInputsRestriction(true);
     } else {
         document.getElementById("adminPanelBlock").classList.add("hidden");
+        setFormInputsRestriction(false);
     }
     
-    setFormInputsRestriction(false);
     renderDirectoryTable();
 }
 
 function setFormInputsRestriction(restrict) {
     let elements = document.querySelectorAll(".price, .gst, .itemCategory, #addItemsBtn");
     elements.forEach(el => {
-        el.removeAttribute("disabled");
-        if(el.tagName === 'BUTTON') el.style.display = "inline-block";
+        if(restrict) {
+            el.setAttribute("disabled", "true");
+            if(el.id === 'addItemsBtn') el.style.display = "none";
+        } else {
+            el.removeAttribute("disabled");
+            if(el.id === 'addItemsBtn') el.style.display = "inline-block";
+        }
+    });
+    
+    let deleteBtns = document.querySelectorAll("#itemTableBody .btn-danger");
+    deleteBtns.forEach(btn => {
+        if(restrict) {
+            btn.style.display = "none";
+        } else {
+            btn.style.display = "inline-block";
+        }
     });
 }
 
@@ -746,6 +773,7 @@ async function addNewStaffProfile() {
     document.body.appendChild(jsonpScript);
 
     staffDirectoryDb.push(payload);
+    saveStateToLocalStorage(); // Commits new staff creation entry data cleanly to browser memory storage
     
     setTimeout(() => {
         document.getElementById("newStaffName").value = "";
@@ -761,6 +789,7 @@ async function addNewStaffProfile() {
 
 function toggleStaffStatus(idx) {
     staffDirectoryDb[idx].status = staffDirectoryDb[idx].status === 'Active' ? 'Blocked' : 'Active';
+    saveStateToLocalStorage(); // Update saved tracking loop state configuration
     renderDirectoryTable();
 }
 
@@ -768,6 +797,7 @@ function purgeStaffProfile(idx) {
     if(confirm("Confirm profile wipe context removal?")) {
         staffDirectoryDb.splice(idx, 1);
         if (revealedPasswords[idx]) delete revealedPasswords[idx];
+        saveStateToLocalStorage(); // Keep dataset cleanly synced across UI interactions
         renderDirectoryTable();
     }
 }
@@ -794,6 +824,7 @@ function saveNewStaffPassword() {
     
     if(selectedPasswordTargetIndex !== null) {
         staffDirectoryDb[selectedPasswordTargetIndex].pass = freshPass;
+        saveStateToLocalStorage(); // Synchronously cache modified profile attributes
         alert("Personnel gateway database authorization password synced successfully.");
         closePasswordModal();
         renderDirectoryTable();
@@ -852,7 +883,7 @@ function addRow(){
         <img id="${rowId}" src="" class="hidden">
     </td>`;
     tbody.appendChild(tr);
-    setFormInputsRestriction(false);
+    setFormInputsRestriction(currentActiveSession.role === 'Standard Staff');
 }
 
 function removeRow(button){
@@ -865,7 +896,6 @@ function removeRow(button){
     }
 }
 
-// ONE-TIME CLICK AUTO SAVER ACTION ROUTE
 async function generateQuotation(){
     let customer = document.getElementById("customerName").value || "[Customer Name]";
     let city = document.getElementById("customerCity").value || "[Customer City]";
@@ -934,7 +964,6 @@ async function generateQuotation(){
     document.getElementById("showGSTAmount").innerText = "₹" + totalTax.toFixed(2);
     document.getElementById("showGrandTotal").innerText = "₹" + grandTotalSum.toFixed(2);
 
-    // EXPLICIT BACKEND SHEET SYNC CALL
     let compileBtn = document.getElementById("compileBtn");
     compileBtn.innerText = "Saving to Google Sheet...";
     compileBtn.disabled = true;
